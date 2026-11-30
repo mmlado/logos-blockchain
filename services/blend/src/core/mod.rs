@@ -77,7 +77,7 @@ use overwatch::{
         state::StateUpdater,
     },
 };
-use rand::{RngCore, SeedableRng as _, seq::SliceRandom as _};
+use rand::{Rng, make_rng, seq::SliceRandom as _};
 use rand_chacha::ChaCha20Rng;
 use tokio::sync::oneshot;
 use tracing::{debug, error, info};
@@ -430,7 +430,7 @@ where
             &sdp_relay,
             last_saved_state,
             state_updater,
-            ChaCha20Rng::from_entropy(),
+            make_rng(),
         )
         .await;
 
@@ -825,12 +825,12 @@ where
             // relaying it, so it needs its own verifier for the epoch.
             proofs_verifier: ProofsVerifier::new(current_epoch_poq_verification_inputs),
         },
-        ChaCha20Rng::from_entropy(),
+        make_rng(),
         runtime_components.non_ephemeral_signing_key.clone(),
     );
 
     // Rng for releasing messages.
-    let rng = ChaCha20Rng::from_entropy();
+    let rng: ChaCha20Rng = make_rng();
 
     // The transactions a previous run had queued, back in the shared queue that
     // also holds proposals.
@@ -882,7 +882,7 @@ where
 async fn run_event_loop<
     NodeId,
     Backend,
-    Rng,
+    R,
     Dispatcher,
     ProofsGenerator,
     ProofsVerifier,
@@ -906,15 +906,15 @@ async fn run_event_loop<
     backend: &mut Backend,
     payload_dispatcher: &mut Dispatcher,
     sdp_relay: &OutboundRelay<SdpMessage>,
-    rng: &mut Rng,
-    current_epoch: CurrentEpoch<NodeId, CorePoQGenerator, ProofsGenerator, ProofsVerifier, Rng>,
+    rng: &mut R,
+    current_epoch: CurrentEpoch<NodeId, CorePoQGenerator, ProofsGenerator, ProofsVerifier, R>,
     mut pending_transactions: PendingTransactions,
     mut failure_detector: Option<&mut FailureDetector>,
     mut recovery_checkpoint: ServiceState<Backend::Settings, Dispatcher::Settings>,
-) -> RetiringEpoch<Rng, ProofsVerifier>
+) -> RetiringEpoch<R, ProofsVerifier>
 where
     NodeId: Clone + Eq + Hash + Send + Sync + 'static,
-    Rng: rand::Rng + Clone + Send + Unpin,
+    R: Rng + Clone + Send + Unpin,
     Backend: BlendBackend<NodeId, ChaCha20Rng, ProofsVerifier, RuntimeServiceId> + Sync + Send,
     Dispatcher: PayloadDispatcher<RuntimeServiceId> + Sync,
     ProofsGenerator: CoreLeaderAndPowProofsGenerator<CorePoQGenerator> + Send,
@@ -1060,7 +1060,7 @@ enum StageOutcome<
 async fn run_current_epoch<
     NodeId,
     Backend,
-    Rng,
+    R,
     Dispatcher,
     ProofsGenerator,
     ProofsVerifier,
@@ -1084,8 +1084,8 @@ async fn run_current_epoch<
     backend: &mut Backend,
     payload_dispatcher: &mut Dispatcher,
     sdp_relay: &OutboundRelay<SdpMessage>,
-    rng: &mut Rng,
-    mut current_epoch: CurrentEpoch<NodeId, CorePoQGenerator, ProofsGenerator, ProofsVerifier, Rng>,
+    rng: &mut R,
+    mut current_epoch: CurrentEpoch<NodeId, CorePoQGenerator, ProofsGenerator, ProofsVerifier, R>,
     pending_transactions: &mut PendingTransactions,
     latest_secret_pol_info: &mut Option<PolEpochInfo>,
     mut failure_detector: Option<&mut FailureDetector>,
@@ -1095,13 +1095,13 @@ async fn run_current_epoch<
     CorePoQGenerator,
     ProofsGenerator,
     ProofsVerifier,
-    Rng,
+    R,
     Backend::Settings,
     Dispatcher::Settings,
 >
 where
     NodeId: Clone + Eq + Hash + Send + Sync + 'static,
-    Rng: rand::Rng + Clone + Send + Unpin,
+    R: Rng + Clone + Send + Unpin,
     Backend: BlendBackend<NodeId, ChaCha20Rng, ProofsVerifier, RuntimeServiceId> + Sync + Send,
     Dispatcher: PayloadDispatcher<RuntimeServiceId> + Sync,
     ProofsGenerator: CoreLeaderAndPowProofsGenerator<CorePoQGenerator> + Send,
@@ -1158,7 +1158,7 @@ where
 async fn run_during_transition<
     NodeId,
     Backend,
-    Rng,
+    R,
     Dispatcher,
     ProofsGenerator,
     ProofsVerifier,
@@ -1182,13 +1182,13 @@ async fn run_during_transition<
     backend: &mut Backend,
     payload_dispatcher: &mut Dispatcher,
     sdp_relay: &OutboundRelay<SdpMessage>,
-    rng: &mut Rng,
+    rng: &mut R,
     mut during_transition: CurrentEpochDuringTransition<
         NodeId,
         CorePoQGenerator,
         ProofsGenerator,
         ProofsVerifier,
-        Rng,
+        R,
     >,
     pending_transactions: &mut PendingTransactions,
     latest_secret_pol_info: &mut Option<PolEpochInfo>,
@@ -1199,13 +1199,13 @@ async fn run_during_transition<
     CorePoQGenerator,
     ProofsGenerator,
     ProofsVerifier,
-    Rng,
+    R,
     Backend::Settings,
     Dispatcher::Settings,
 >
 where
     NodeId: Clone + Eq + Hash + Send + Sync + 'static,
-    Rng: rand::Rng + Clone + Send + Unpin,
+    R: Rng + Clone + Send + Unpin,
     Backend: BlendBackend<NodeId, ChaCha20Rng, ProofsVerifier, RuntimeServiceId> + Sync + Send,
     Dispatcher: PayloadDispatcher<RuntimeServiceId> + Sync,
     ProofsGenerator: CoreLeaderAndPowProofsGenerator<CorePoQGenerator> + Send,
@@ -1347,7 +1347,7 @@ where
 async fn handle_current_epoch_event<
     NodeId,
     Backend,
-    Rng,
+    R,
     Dispatcher,
     ProofsGenerator,
     ProofsVerifier,
@@ -1355,16 +1355,10 @@ async fn handle_current_epoch_event<
     RuntimeServiceId,
 >(
     event: CurrentEpochEvent,
-    current_epoch: &mut CurrentEpoch<
-        NodeId,
-        CorePoQGenerator,
-        ProofsGenerator,
-        ProofsVerifier,
-        Rng,
-    >,
+    current_epoch: &mut CurrentEpoch<NodeId, CorePoQGenerator, ProofsGenerator, ProofsVerifier, R>,
     pending_transactions: &mut PendingTransactions,
     blend_configs: &EraSchedule<CoreServiceEraSettings>,
-    rng: &mut Rng,
+    rng: &mut R,
     backend: &Backend,
     payload_dispatcher: &Dispatcher,
     mut failure_detector: Option<&mut FailureDetector>,
@@ -1372,7 +1366,7 @@ async fn handle_current_epoch_event<
 ) -> ServiceState<Backend::Settings, Dispatcher::Settings>
 where
     NodeId: Eq + Hash + Send + Sync + 'static,
-    Rng: rand::Rng + Clone + Send + Unpin,
+    R: Rng + Clone + Send + Unpin,
     Backend: BlendBackend<NodeId, ChaCha20Rng, ProofsVerifier, RuntimeServiceId> + Sync,
     Dispatcher: PayloadDispatcher<RuntimeServiceId> + Sync,
     ProofsGenerator: CoreLeaderAndPowProofsGenerator<CorePoQGenerator>,
@@ -1493,7 +1487,7 @@ fn apply_or_hold_secret_pol_info<NodeId, CorePoQGenerator, ProofsGenerator, Proo
 async fn rotate<
     NodeId,
     Backend,
-    Rng,
+    R,
     Dispatcher,
     ProofsGenerator,
     ProofsVerifier,
@@ -1501,7 +1495,7 @@ async fn rotate<
     RuntimeServiceId,
 >(
     new_epoch_info: CoreEpochStateInfo<NodeId, CorePoQGenerator>,
-    components: Components<NodeId, CorePoQGenerator, ProofsGenerator, ProofsVerifier, Rng>,
+    components: Components<NodeId, CorePoQGenerator, ProofsGenerator, ProofsVerifier, R>,
     latest_secret_pol_info: &mut Option<PolEpochInfo>,
     blend_configs: &EraSchedule<CoreServiceEraSettings>,
     runtime_components: &RuntimeComponents,
@@ -1513,13 +1507,13 @@ async fn rotate<
     CorePoQGenerator,
     ProofsGenerator,
     ProofsVerifier,
-    Rng,
+    R,
     Backend::Settings,
     Dispatcher::Settings,
 >
 where
     NodeId: Clone + Eq + Hash + Send,
-    Rng: rand::Rng + Clone + Unpin,
+    R: Rng + Clone + Unpin,
     Backend: BlendBackend<NodeId, ChaCha20Rng, ProofsVerifier, RuntimeServiceId>,
     Dispatcher: PayloadDispatcher<RuntimeServiceId>,
     ProofsGenerator: CoreLeaderAndPowProofsGenerator<CorePoQGenerator>,
@@ -1655,7 +1649,7 @@ where
 /// Processes a transaction whose wait for a `PoW` solution is over.
 fn handle_local_transaction<
     NodeId,
-    Rng,
+    R,
     BackendSettings,
     NetworkSettings,
     ProofsGenerator,
@@ -1673,7 +1667,7 @@ fn handle_local_transaction<
         ProofsVerifier,
     >,
     scheduler: &mut EpochMessageScheduler<
-        Rng,
+        R,
         ProcessedMessage,
         EncapsulatedMessageWithVerifiedPublicHeader,
     >,
@@ -1681,7 +1675,7 @@ fn handle_local_transaction<
 ) -> ServiceState<BackendSettings, NetworkSettings>
 where
     NodeId: Eq + Hash + Send + 'static,
-    Rng: RngCore + Clone + Send + Unpin,
+    R: Rng + Clone + Send + Unpin,
     BackendSettings: Clone + Send + Sync,
     ProofsVerifier: ProofsVerifierTrait,
 {
@@ -1713,7 +1707,7 @@ where
 async fn retire<
     NodeId,
     Backend,
-    Rng,
+    R,
     Dispatcher,
     ProofsVerifier,
     CorePoQGenerator,
@@ -1731,13 +1725,13 @@ async fn retire<
     mut backend: Backend,
     mut payload_dispatcher: Dispatcher,
     sdp_relay: OutboundRelay<SdpMessage>,
-    mut rng: Rng,
-    mut retiring_epoch: RetiringEpoch<Rng, ProofsVerifier>,
+    mut rng: R,
+    mut retiring_epoch: RetiringEpoch<R, ProofsVerifier>,
     blend_configs: &EraSchedule<CoreServiceEraSettings>,
     mut failure_detector: Option<FailureDetector>,
 ) where
     NodeId: Clone + Eq + Hash + Send + Sync + 'static,
-    Rng: rand::Rng + Clone + Send + Unpin,
+    R: Rng + Clone + Send + Unpin,
     Backend: BlendBackend<NodeId, ChaCha20Rng, ProofsVerifier, RuntimeServiceId> + Send + Sync,
     Dispatcher: PayloadDispatcher<RuntimeServiceId> + Send + Sync,
     CorePoQGenerator: Send + Sync,
@@ -1817,7 +1811,7 @@ async fn handle_epoch_event<
     ProofsVerifier,
     Backend,
     NetworkSettings,
-    Rng,
+    R,
     CorePoQGenerator,
     RuntimeServiceId,
 >(
@@ -1832,7 +1826,7 @@ async fn handle_epoch_event<
         ProofsVerifier,
     >,
     current_scheduler: EpochMessageScheduler<
-        Rng,
+        R,
         ProcessedMessage,
         EncapsulatedMessageWithVerifiedPublicHeader,
     >,
@@ -1841,7 +1835,7 @@ async fn handle_epoch_event<
     current_secret_info: &mut Option<PolEpochInfo>,
 ) -> HandleEpochEventOutput<
     NodeId,
-    Rng,
+    R,
     ProofsGenerator,
     ProofsVerifier,
     Backend::Settings,
@@ -1850,7 +1844,7 @@ async fn handle_epoch_event<
 >
 where
     NodeId: Eq + Hash + Clone + Send,
-    Rng: rand::Rng + Clone + Unpin,
+    R: Rng + Clone + Unpin,
     ProofsGenerator: CoreLeaderAndPowProofsGenerator<CorePoQGenerator>,
     ProofsVerifier: ProofsVerifierTrait,
     Backend: BlendBackend<NodeId, ChaCha20Rng, ProofsVerifier, RuntimeServiceId>,
@@ -2088,7 +2082,7 @@ enum HandleEpochEventOutput<
 )]
 fn schedule_local_encapsulated_message<
     NodeId,
-    Rng,
+    R,
     BackendSettings,
     NetworkSettings,
     ProofsGenerator,
@@ -2106,7 +2100,7 @@ fn schedule_local_encapsulated_message<
         ProofsVerifier,
     >,
     scheduler: &mut EpochMessageScheduler<
-        Rng,
+        R,
         ProcessedMessage,
         EncapsulatedMessageWithVerifiedPublicHeader,
     >,
@@ -2114,7 +2108,7 @@ fn schedule_local_encapsulated_message<
 ) -> ServiceState<BackendSettings, NetworkSettings>
 where
     NodeId: Eq + Hash + Send + 'static,
-    Rng: RngCore + Clone + Send + Unpin,
+    R: Rng + Clone + Send + Unpin,
     BackendSettings: Clone + Send + Sync,
     ProofsVerifier: ProofsVerifierTrait,
 {
@@ -2235,16 +2229,16 @@ where
 /// included, which is what gated it from being relayed to the rest of the
 /// network — so all that is left here is to decapsulate it with the current or
 /// old epoch's cryptographic processor, depending on the epoch it comes from.
-fn handle_incoming_blend_message<Rng, BackendSettings, NetworkSettings, ProofsVerifier>(
+fn handle_incoming_blend_message<R, BackendSettings, NetworkSettings, ProofsVerifier>(
     (verified_message, epoch): (EncapsulatedMessageWithVerifiedPublicHeader, Epoch),
     scheduler: &mut EpochMessageScheduler<
-        Rng,
+        R,
         ProcessedMessage,
         EncapsulatedMessageWithVerifiedPublicHeader,
     >,
     old_epoch_scheduler: Option<
         &mut OldEpochMessageScheduler<
-            Rng,
+            R,
             ProcessedMessage,
             EncapsulatedMessageWithVerifiedPublicHeader,
         >,
@@ -2254,7 +2248,7 @@ fn handle_incoming_blend_message<Rng, BackendSettings, NetworkSettings, ProofsVe
     current_recovery_checkpoint: ServiceState<BackendSettings, NetworkSettings>,
 ) -> ServiceState<BackendSettings, NetworkSettings>
 where
-    Rng: RngCore + Clone + Send + Unpin,
+    R: Rng + Clone + Send + Unpin,
     BackendSettings: Clone,
     ProofsVerifier: ProofsVerifierTrait,
 {
@@ -2505,7 +2499,7 @@ where
 #[expect(clippy::too_many_arguments, reason = "categorize args")]
 async fn handle_release_round<
     NodeId,
-    Rng,
+    R,
     Backend,
     Dispatcher,
     ProofsGenerator,
@@ -2524,7 +2518,7 @@ async fn handle_release_round<
         ProofsVerifier,
     >,
     blend_configs: &EraSchedule<CoreServiceEraSettings>,
-    rng: &mut Rng,
+    rng: &mut R,
     backend: &Backend,
     payload_dispatcher: &Dispatcher,
     mut failure_detector: Option<&mut FailureDetector>,
@@ -2532,7 +2526,7 @@ async fn handle_release_round<
 ) -> ServiceState<Backend::Settings, Dispatcher::Settings>
 where
     NodeId: Eq + Hash + 'static,
-    Rng: RngCore + Send,
+    R: Rng + Send,
     Backend: BlendBackend<NodeId, ChaCha20Rng, ProofsVerifier, RuntimeServiceId> + Sync,
     ProofsGenerator: CoreLeaderAndPowProofsGenerator<CorePoQGenerator>,
     ProofsVerifier: ProofsVerifierTrait,
@@ -2612,7 +2606,7 @@ where
 
 async fn handle_release_round_for_old_epoch<
     NodeId,
-    Rng,
+    R,
     Backend,
     Dispatcher,
     ProofsVerifier,
@@ -2622,7 +2616,7 @@ async fn handle_release_round_for_old_epoch<
         data_messages,
         release_type,
     }: RoundInfo<ProcessedMessage, EncapsulatedMessageWithVerifiedPublicHeader>,
-    rng: &mut Rng,
+    rng: &mut R,
     backend: &Backend,
     payload_dispatcher: &Dispatcher,
     mut failure_detector: Option<&mut FailureDetector>,
@@ -2630,7 +2624,7 @@ async fn handle_release_round_for_old_epoch<
     blend_configs: &EraSchedule<CoreServiceEraSettings>,
 ) where
     NodeId: Eq + Hash + 'static,
-    Rng: RngCore + Send,
+    R: Rng + Send,
     Backend: BlendBackend<NodeId, ChaCha20Rng, ProofsVerifier, RuntimeServiceId> + Sync,
     Dispatcher: PayloadDispatcher<RuntimeServiceId> + Sync,
 {

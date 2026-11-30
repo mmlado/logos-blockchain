@@ -20,7 +20,7 @@ generic-array = { features = ["serde"], workspace = true }
 hex           = { features = ["alloc"], workspace = true }
 lb-utils      = { workspace = true }
 num-bigint    = { workspace = true }
-rand          = { features = ["std"], workspace = true }
+rand          = { features = ["std", "thread_rng"], workspace = true }
 rayon         = { workspace = true }
 serde         = { features = ["derive"], workspace = true }
 serde_json    = { features = ["alloc"], workspace = true }

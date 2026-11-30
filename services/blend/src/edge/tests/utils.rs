@@ -23,7 +23,7 @@ use lb_blend::{
 };
 use lb_key_management_system_service::keys::UnsecuredEd25519Key;
 use overwatch::overwatch::{OverwatchHandle, commands::OverwatchCommand};
-use rand::{RngCore, rngs::OsRng};
+use rand::{Rng, rand_core::UnwrapErr, rngs::SysRng};
 use rayon::ThreadPoolBuilder;
 use tokio::{sync::mpsc, task::JoinHandle};
 use tokio_stream::wrappers::ReceiverStream;
@@ -242,16 +242,16 @@ where
     type Settings = NodeIdSender;
     type EraSettings = ();
 
-    fn new<Rng>(
+    fn new<R>(
         settings: Self::Settings,
         (): Self::EraSettings,
         _: OverwatchHandle<RuntimeServiceId>,
         membership: Membership<NodeId>,
-        _: Rng,
+        _: R,
         _: UnsecuredEd25519Key,
     ) -> Self
     where
-        Rng: RngCore + Send + 'static,
+        R: Rng + Send + 'static,
     {
         Self {
             membership,
@@ -264,7 +264,7 @@ where
     async fn send(&self, _: EncapsulatedMessageWithVerifiedPublicHeader) {
         let node_id = self
             .membership
-            .choose_remote_nodes(&mut OsRng, 1)
+            .choose_remote_nodes(&mut UnwrapErr(SysRng), 1)
             .next()
             .expect("Membership should not be empty")
             .id;

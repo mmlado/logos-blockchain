@@ -1,4 +1,4 @@
-use rand::RngCore;
+use rand::Rng;
 
 use crate::{Hash, LeafHash};
 
@@ -6,7 +6,7 @@ use crate::{Hash, LeafHash};
 pub struct TestLeaf([u8; 32]);
 
 impl TestLeaf {
-    pub fn from_rng<Rng: RngCore>(rng: &mut Rng) -> Self {
+    pub fn from_rng<R: Rng>(rng: &mut R) -> Self {
         let mut bytes = [0u8; 32];
         rng.fill_bytes(&mut bytes);
         Self(bytes)

@@ -1,12 +1,12 @@
 use lb_poseidon2::Fr;
 use num_bigint::BigUint;
-use rand::RngCore;
+use rand::Rng;
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
 pub struct TestFr(Fr);
 
 impl TestFr {
-    pub fn from_rng<Rng: RngCore>(rng: &mut Rng) -> Self {
+    pub fn from_rng<R: Rng>(rng: &mut R) -> Self {
         Self(BigUint::from(rng.next_u64()).into())
     }
 

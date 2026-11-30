@@ -149,8 +149,7 @@ impl WalletAccount {
 
     pub fn random() -> Result<Self, WalletConfigError> {
         let mut seed = [0u8; 32];
-        rand::thread_rng().fill(&mut seed);
-
+        rand::rng().fill_bytes(&mut seed);
         let secret_key = ZkKey::from(BigUint::from_bytes_le(&seed));
         let index = u64::from_le_bytes(seed[..8].try_into().expect("seed has len 32"));
         Self::new(format!("wallet-r-user-{index}"), secret_key, 0, true)

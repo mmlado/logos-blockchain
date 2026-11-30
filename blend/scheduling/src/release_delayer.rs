@@ -7,6 +7,7 @@ use std::num::{NonZeroU64, NonZeroU128};
 
 use futures::{Stream, StreamExt as _};
 use lb_log_targets::blend;
+use rand::RngExt as _;
 use tracing::trace;
 
 use crate::message_scheduler::round_info::Round;
@@ -121,7 +122,7 @@ fn schedule_next_release_round_offset<Rng>(
 where
     Rng: rand::Rng,
 {
-    NonZeroU64::try_from(rng.gen_range(1..=maximum_release_delay_in_rounds.get()))
+    NonZeroU64::try_from(rng.random_range(1..=maximum_release_delay_in_rounds.get()))
         .expect("Randomly generated offset should be strictly positive.")
 }
 
@@ -175,7 +176,6 @@ mod tests {
     use std::num::NonZeroU64;
 
     use futures::{StreamExt as _, io::empty, task::noop_waker_ref};
-    use rand::SeedableRng as _;
     use rand_chacha::ChaCha20Rng;
     use tokio_stream::iter;
 
@@ -183,10 +183,11 @@ mod tests {
 
     #[test]
     fn poll_none_on_unscheduled_round() {
+        let rng: ChaCha20Rng = rand::make_rng();
         let mut delayer = EpochProcessedMessageDelayer::<_, _, ()> {
             maximum_release_delay_in_rounds: NonZeroU64::new(3).expect("Non-zero usize"),
             next_release_round: 1u128.into(),
-            rng: ChaCha20Rng::from_entropy(),
+            rng,
             round_clock: iter([0u128]).map(Into::into),
             unreleased_messages: vec![],
         };
@@ -199,10 +200,11 @@ mod tests {
 
     #[test]
     fn poll_empty_on_scheduled_round_with_empty_queue() {
+        let rng: ChaCha20Rng = rand::make_rng();
         let mut delayer = EpochProcessedMessageDelayer::<_, _, ()> {
             maximum_release_delay_in_rounds: NonZeroU64::new(3).expect("Non-zero usize"),
             next_release_round: 1u128.into(),
-            rng: ChaCha20Rng::from_entropy(),
+            rng,
             round_clock: iter([1u128]).map(Into::into),
             unreleased_messages: vec![],
         };
@@ -216,10 +218,11 @@ mod tests {
 
     #[test]
     fn poll_non_empty_on_scheduled_round_with_non_empty_queue() {
+        let rng: ChaCha20Rng = rand::make_rng();
         let mut delayer = EpochProcessedMessageDelayer::<_, _, ()> {
             maximum_release_delay_in_rounds: NonZeroU64::new(3).expect("Non-zero usize"),
             next_release_round: 1u128.into(),
-            rng: ChaCha20Rng::from_entropy(),
+            rng,
             round_clock: iter([1u128]).map(Into::into),
             unreleased_messages: vec![()],
         };
@@ -236,10 +239,11 @@ mod tests {
 
     #[test]
     fn add_message_to_queue() {
+        let rng: ChaCha20Rng = rand::make_rng();
         let mut delayer = EpochProcessedMessageDelayer::<_, _, bool> {
             maximum_release_delay_in_rounds: NonZeroU64::new(3).expect("Non-zero usize"),
             next_release_round: 1u128.into(),
-            rng: ChaCha20Rng::from_entropy(),
+            rng,
             round_clock: empty(),
             unreleased_messages: vec![],
         };

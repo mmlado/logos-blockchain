@@ -16,7 +16,7 @@ use blake2::{
 };
 use lb_groth16::{Fr, fr_from_bytes_unchecked};
 use lb_poseidon2::{Digest as _, Poseidon2Bn254Hasher};
-use rand_core::{CryptoRng, RngCore};
+use rand_core::{CryptoRng, Rng};
 use serde::Deserialize;
 #[cfg(feature = "unsafe")]
 use serde::{Serialize, Serializer};
@@ -44,15 +44,19 @@ pub struct Mnemonic(bip39::Mnemonic);
 
 impl Mnemonic {
     const DEFAULT_WORD_COUNT: usize = 12;
+    /// BIP39: every 3 words require 4 bytes of entropy.
+    const DEFAULT_ENTROPY_BYTES: usize = Self::DEFAULT_WORD_COUNT / 3 * 4;
 
     /// Generates a new mnemonic of 12 words.
     #[must_use]
     pub fn generate<R>(rng: &mut R) -> Self
     where
-        R: RngCore + CryptoRng,
+        R: Rng + CryptoRng,
     {
+        let mut entropy = [0u8; Self::DEFAULT_ENTROPY_BYTES];
+        rng.fill_bytes(&mut entropy);
         Self(
-            bip39::Mnemonic::generate_in_with(rng, Language::English, Self::DEFAULT_WORD_COUNT)
+            bip39::Mnemonic::from_entropy_in(Language::English, &entropy)
                 .expect("mnemonic generation should not fail"),
         )
     }

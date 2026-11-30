@@ -10,7 +10,7 @@ use core::{
 use fork_stream::StreamExt as _;
 use futures::{Stream, StreamExt as _};
 use lb_log_targets::blend;
-use rand::RngCore;
+use rand::Rng;
 use tokio::time::{MissedTickBehavior, interval};
 use tokio_stream::wrappers::IntervalStream;
 use tracing::trace;
@@ -116,13 +116,13 @@ pub struct EpochMessageScheduler<Rng, ProcessedMessage, DataMessage> {
     round_clock: RoundStream,
 }
 
-impl<Rng, ProcessedMessage, DataMessage> EpochMessageScheduler<Rng, ProcessedMessage, DataMessage>
+impl<R, ProcessedMessage, DataMessage> EpochMessageScheduler<R, ProcessedMessage, DataMessage>
 where
-    Rng: RngCore + Clone + Unpin,
+    R: Rng + Clone + Unpin,
     ProcessedMessage: Debug + Unpin,
     DataMessage: Debug + Unpin,
 {
-    pub fn new(epoch_info: EpochInfo, rng: Rng, settings: Settings) -> Self {
+    pub fn new(epoch_info: EpochInfo, rng: R, settings: Settings) -> Self {
         let interval = {
             let mut interval = interval(settings.round_duration);
             interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -174,7 +174,7 @@ where
         }
     }
 
-    pub fn consume(self) -> OldEpochMessageScheduler<Rng, ProcessedMessage, DataMessage> {
+    pub fn consume(self) -> OldEpochMessageScheduler<R, ProcessedMessage, DataMessage> {
         let Self {
             release_delayer,
             data_messages,
@@ -194,7 +194,7 @@ where
         settings: Settings,
     ) -> (
         Self,
-        OldEpochMessageScheduler<Rng, ProcessedMessage, DataMessage>,
+        OldEpochMessageScheduler<R, ProcessedMessage, DataMessage>,
     ) {
         // Data messages queued but not released before the epoch ended stay
         // with the old epoch's scheduler, alongside the processed

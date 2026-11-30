@@ -34,7 +34,7 @@ use libp2p::{
     identity::Keypair,
     swarm::{ConnectionId, dial_opts::PeerCondition},
 };
-use rand::RngCore;
+use rand::Rng;
 use tokio::{
     sync::{broadcast, mpsc, oneshot},
     time::sleep,
@@ -173,9 +173,9 @@ enum LogLevel {
     Trace,
 }
 
-impl<Rng, ProofsVerifier> BlendSwarm<Rng, ProofsVerifier>
+impl<R, ProofsVerifier> BlendSwarm<R, ProofsVerifier>
 where
-    Rng: RngCore,
+    R: Rng,
     ProofsVerifier: ProofsVerifierTrait + Clone + Send + Sync + 'static,
 {
     pub(super) fn new(
@@ -189,7 +189,7 @@ where
             swarm_message_receiver: swarm_messages_receiver,
             incoming_message_sender,
             minimum_network_size,
-        }: SwarmParams<Rng, ProofsVerifier>,
+        }: SwarmParams<R, ProofsVerifier>,
     ) -> Self {
         let listening_address = settings.listening_address.clone();
         let local_peer_id = keypair.public().to_peer_id();
@@ -847,7 +847,7 @@ where
             Epoch,
         )>,
         current_epoch_info: BackendEpochInfo<PeerId, ProofsVerifier>,
-        rng: Rng,
+        rng: R,
         max_dial_attempts_per_connection: NonZeroU64,
         minimum_network_size: NonZeroUsize,
         peering_degree_check_clock: PeeringDegreeCheckClock,

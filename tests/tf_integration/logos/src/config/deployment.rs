@@ -669,7 +669,7 @@ fn generate_node_ids(node_count: usize, seed: Option<&DeploymentSeed>) -> Vec<[u
         return ids;
     }
 
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     fill_node_ids(&mut ids, &mut rng);
 
     ids
@@ -680,7 +680,7 @@ where
     R: Rng + ?Sized,
 {
     for id in ids {
-        rng.fill(id);
+        rng.fill_bytes(id);
     }
 }
 

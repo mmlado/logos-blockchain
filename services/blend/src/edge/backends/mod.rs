@@ -4,7 +4,7 @@ use lb_blend::{
 };
 use lb_key_management_system_service::keys::UnsecuredEd25519Key;
 use overwatch::overwatch::handle::OverwatchHandle;
-use rand::RngCore;
+use rand::Rng;
 
 pub mod libp2p;
 
@@ -19,17 +19,17 @@ where
     /// The backend's settings in one era.
     type EraSettings: Clone + Send + Sync + 'static;
 
-    fn new<Rng>(
+    fn new<R>(
         settings: Self::Settings,
         era_settings: Self::EraSettings,
         overwatch_handle: OverwatchHandle<RuntimeServiceId>,
         membership: Membership<NodeId>,
-        rng: Rng,
+        rng: R,
         // TODO: This should go once we find a way to integrate KMS into libp2p.
         non_ephemeral_signing_key: UnsecuredEd25519Key,
     ) -> Self
     where
-        Rng: RngCore + Send + 'static;
+        R: Rng + Send + 'static;
     fn shutdown(self);
     /// Send a message to the blend network.
     async fn send(&self, msg: EncapsulatedMessageWithVerifiedPublicHeader);

@@ -23,7 +23,7 @@
 use core::num::NonZeroU64;
 
 use lb_groth16::{AdditiveGroup as _, Fr, fr_from_bytes};
-use rand::RngCore;
+use rand::Rng;
 
 use crate::{ZkHash, ZkHashExt as _, quota::inputs::prove::private::ProofOfWorkQuotaInputs};
 
@@ -60,14 +60,14 @@ impl PowTicket {
 /// so it returns immediately rather than spending the budget on a search that
 /// cannot succeed.
 #[must_use]
-pub fn solve_puzzle<Rng>(
+pub fn solve_puzzle<R>(
     epoch_nonce: ZkHash,
     difficulty: PowTarget,
-    rng: &mut Rng,
+    rng: &mut R,
     attempts: NonZeroU64,
 ) -> Option<ProofOfWorkQuotaInputs>
 where
-    Rng: RngCore + ?Sized,
+    R: Rng + ?Sized,
 {
     if difficulty == PowTarget::ZERO {
         return None;
@@ -92,9 +92,9 @@ where
 /// clearing the two bits above `2^254` excludes no value of the field and
 /// raises that to 76%, about a third of an extra draw. This runs once per
 /// mining candidate, so the difference is the search's throughput.
-fn random_nonce<Rng>(rng: &mut Rng) -> ZkHash
+fn random_nonce<R>(rng: &mut R) -> ZkHash
 where
-    Rng: RngCore + ?Sized,
+    R: Rng + ?Sized,
 {
     /// Clears the two bits above the 254 the modulus fits in.
     const TOP_BYTE_MASK: u8 = 0b0011_1111;
@@ -117,7 +117,7 @@ where
 mod tests {
     use lb_groth16::Field as _;
     use num_bigint::BigUint;
-    use rand::rngs::OsRng;
+    use rand::{rand_core::UnwrapErr, rngs::SysRng};
 
     use crate::quota::{
         ED25519_PUBLIC_KEY_SIZE, Ed25519PublicKey, Quota,
@@ -159,7 +159,7 @@ mod tests {
         let ProofOfWorkQuotaInputs { pow_nonce } = solve_puzzle(
             epoch_nonce,
             difficulty,
-            &mut OsRng,
+            &mut UnwrapErr(SysRng),
             1_000_000.try_into().unwrap(),
         )
         .unwrap();
@@ -175,7 +175,7 @@ mod tests {
             solve_puzzle(
                 BigUint::from(42u64).into(),
                 BigUint::from(1u64).into(),
-                &mut OsRng,
+                &mut UnwrapErr(SysRng),
                 10.try_into().unwrap(),
             )
             .is_none()

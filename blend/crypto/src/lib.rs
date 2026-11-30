@@ -2,7 +2,7 @@ use blake2::{
     Blake2b,
     digest::{Digest as _, consts::U32},
 };
-use rand::{RngCore as _, SeedableRng as _};
+use rand::{Rng as _, SeedableRng as _};
 use rand_chacha::ChaCha20Rng;
 
 pub mod cipher;
@@ -19,8 +19,8 @@ pub fn random_sized_bytes<const SIZE: usize>() -> [u8; SIZE] {
     buf
 }
 
-pub fn fill_random_bytes(buf: &mut [u8]) {
-    ChaCha20Rng::from_entropy().fill_bytes(buf);
+pub fn fill_random_bytes(buffer: &mut [u8]) {
+    rand::make_rng::<ChaCha20Rng>().fill_bytes(buffer);
 }
 
 /// Generates pseudo-random bytes of the constant size

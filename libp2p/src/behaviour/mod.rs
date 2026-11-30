@@ -12,7 +12,7 @@ use libp2p::{
     connection_limits::{self, ConnectionLimits},
     identify, identity, kad,
 };
-use rand_010::SeedableRng;
+use rand::SeedableRng;
 use thiserror::Error;
 
 use crate::{
@@ -58,12 +58,12 @@ pub enum BehaviourError {
 )]
 mod composed {
     use libp2p::{autonat, connection_limits, identify, kad, swarm::NetworkBehaviour};
-    use rand_010::SeedableRng;
+    use rand::SeedableRng;
 
     use super::{ip_limits, nat};
 
     #[derive(NetworkBehaviour)]
-    pub struct Behaviour<Rng: rand_010::Rng + SeedableRng + Send + 'static> {
+    pub struct Behaviour<Rng: rand::Rng + SeedableRng + Send + 'static> {
         // The limits come first: the swarm offers a new connection to each
         // behaviour in field order, so one over a limit is refused before the
         // others set anything up for it.
@@ -80,7 +80,7 @@ mod composed {
     }
 }
 
-impl<Rng: rand_010::Rng + SeedableRng + Send + 'static> Behaviour<Rng> {
+impl<Rng: rand::Rng + SeedableRng + Send + 'static> Behaviour<Rng> {
     pub(crate) fn new(
         config: BehaviourConfig,
         mut rng: Rng,
@@ -170,7 +170,7 @@ mod tests {
 
     use lb_cryptarchia_sync::Config as ChainSyncConfig;
     use libp2p::gossipsub as libp2p_gossipsub;
-    use rand_010::rngs::StdRng;
+    use rand::rngs::StdRng;
 
     use super::*;
     use crate::behaviour::gossipsub::configure_topic_size_limits;

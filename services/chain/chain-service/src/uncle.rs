@@ -227,7 +227,6 @@ mod tests {
     };
     use lb_cryptarchia_engine::{Slot, UncleSlots};
     use lb_key_management_system_keys::keys::{Ed25519Key, ZkKey};
-    use rand::thread_rng;
 
     use super::*;
     use crate::tests::{
@@ -475,7 +474,7 @@ mod tests {
         // leader.
         let signature = u1
             .header()
-            .sign(&Ed25519Key::generate(&mut thread_rng()))
+            .sign(&Ed25519Key::generate(&mut rand::rng()))
             .unwrap();
         let block = craft_block_with_uncles(
             cryptarchia.tip(),

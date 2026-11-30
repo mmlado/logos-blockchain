@@ -5,10 +5,10 @@ use ark_ec::{
     VariableBaseMSM as _,
     pairing::{MillerLoopOutput, Pairing},
 };
-use ark_ff::{One as _, UniformRand as _, Zero as _};
+use ark_ff::{One as _, PrimeField as _, Zero as _};
 use ark_groth16::{Groth16, r1cs_to_qap::LibsnarkReduction};
 use ark_relations::r1cs::SynthesisError;
-use rand::thread_rng;
+use rand::Rng as _;
 use rayon::{
     iter::{IndexedParallelIterator as _, ParallelIterator as _},
     slice::ParallelSlice as _,
@@ -63,10 +63,14 @@ pub fn groth16_batch_verify<E: Pairing>(
     proofs: &[Proof<E>],
     public_inputs: &[Vec<E::ScalarField>],
 ) -> bool {
-    let mut rng = thread_rng();
-    let ri: Vec<E::ScalarField> = std::iter::repeat_with(|| E::ScalarField::rand(&mut rng))
-        .take(proofs.len())
-        .collect();
+    let mut rng = rand::rng();
+    let ri: Vec<E::ScalarField> = std::iter::repeat_with(|| {
+        let mut bytes = [0u8; 64];
+        rng.fill_bytes(&mut bytes);
+        E::ScalarField::from_le_bytes_mod_order(&bytes)
+    })
+    .collect();
+
     let r_sum: E::ScalarField = ri.iter().sum();
 
     let pis_c: Vec<E::G1Affine> = proofs.iter().map(|proof| proof.pi_c).collect();

@@ -17,7 +17,7 @@ use lb_log_targets::{blend, diagnostic::BLEND_REACHABILITY};
 use lb_utils::tokio::task::spawn_on;
 use libp2p::PeerId;
 use overwatch::overwatch::handle::OverwatchHandle;
-use rand::RngCore;
+use rand::Rng;
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio_stream::wrappers::{BroadcastStream, errors::BroadcastStreamRecvError};
 
@@ -80,11 +80,10 @@ fn connection_receive_window(
 }
 
 #[async_trait]
-impl<Rng, ProofsVerifier, RuntimeServiceId>
-    BlendBackend<PeerId, Rng, ProofsVerifier, RuntimeServiceId>
+impl<R, ProofsVerifier, RuntimeServiceId> BlendBackend<PeerId, R, ProofsVerifier, RuntimeServiceId>
     for Libp2pBlendBackend<ProofsVerifier>
 where
-    Rng: RngCore + Clone + Send + 'static,
+    R: Rng + Clone + Send + 'static,
     ProofsVerifier: ProofsVerifierTrait + Clone + Send + Sync + 'static,
 {
     type Settings = Libp2pBlendBackendSettings;
@@ -94,7 +93,7 @@ where
         current_era: Era,
         overwatch_handle: OverwatchHandle<RuntimeServiceId>,
         current_epoch_info: BackendEpochInfo<PeerId, ProofsVerifier>,
-        rng: Rng,
+        rng: R,
         non_ephemeral_signing_key: UnsecuredEd25519Key,
     ) -> Self {
         let (swarm_message_sender, swarm_message_receiver) = mpsc::channel(CHANNEL_SIZE);

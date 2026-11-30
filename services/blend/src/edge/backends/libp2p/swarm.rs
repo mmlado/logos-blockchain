@@ -19,7 +19,7 @@ use libp2p::{
     identity::Keypair,
     swarm::{ConnectionId, dial_opts::PeerCondition},
 };
-use rand::RngCore;
+use rand::Rng;
 use tokio::sync::mpsc;
 use tracing::{debug, error, info, trace, warn};
 
@@ -82,15 +82,15 @@ enum SendOutcome {
     },
 }
 
-pub(super) struct BlendSwarm<Rng>
+pub(super) struct BlendSwarm<R>
 where
-    Rng: RngCore + 'static,
+    R: Rng + 'static,
 {
     swarm: Swarm<libp2p_stream::Behaviour>,
     stream_control: libp2p_stream::Control,
     command_receiver: mpsc::Receiver<Command>,
     membership: Membership<PeerId>,
-    rng: Rng,
+    rng: R,
     max_dial_attempts_per_connection: NonZeroU64,
     pending_dials: HashMap<(PeerId, ConnectionId), DialAttempt>,
     /// Pending retry timers and in-flight stream-open/send futures. Both are
@@ -110,16 +110,16 @@ pub enum Command {
     SendMessage(EncapsulatedMessageWithVerifiedPublicHeader),
 }
 
-impl<Rng> BlendSwarm<Rng>
+impl<R> BlendSwarm<R>
 where
-    Rng: RngCore + 'static,
+    R: Rng + 'static,
 {
     pub(super) fn new(
         max_dial_attempts_per_connection: NonZeroU64,
         replication_factor: NonZeroU64,
         protocol_name: StreamProtocol,
         membership: Membership<PeerId>,
-        rng: Rng,
+        rng: R,
         command_receiver: mpsc::Receiver<Command>,
         identity: Keypair,
     ) -> Self {
@@ -170,7 +170,7 @@ where
         membership: Membership<PeerId>,
         command_receiver: mpsc::Receiver<Command>,
         max_dial_attempts_per_connection: NonZeroU64,
-        rng: Rng,
+        rng: R,
         protocol_name: StreamProtocol,
         replication_factor: NonZeroUsize,
     ) -> Self {
