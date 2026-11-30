@@ -1,4 +1,4 @@
-use ed25519_dalek::{SECRET_KEY_LENGTH, SecretKey, SigningKey, ed25519::signature::Signer as _};
+use ed25519_dalek::{SECRET_KEY_LENGTH, SigningKey, ed25519::signature::Signer as _};
 use lb_utils::serde::{deserialize_bytes_array, serialize_bytes_array};
 use rand_core::CryptoRng;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -34,9 +34,7 @@ impl UnsecuredEd25519Key {
     where
         Rng: CryptoRng,
     {
-        let mut secret = SecretKey::default();
-        rng.fill_bytes(&mut secret);
-        Self(SigningKey::from_bytes(&secret))
+        Self(SigningKey::generate(rng))
     }
 
     #[must_use]

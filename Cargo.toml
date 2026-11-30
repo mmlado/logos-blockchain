@@ -225,11 +225,11 @@ color-eyre                         = { default-features = false, version = "0.6.
 console-subscriber                 = { default-features = false, version = "0.5" }
 const-hex                          = { default-features = false, version = "1" }
 cucumber                           = { default-features = false, version = "=0.23.0" }
-curve25519-dalek                   = { default-features = false, version = "4" }
+curve25519-dalek                   = { default-features = false, version = "5.1" }
 dhat                               = { default-features = false, version = "0.3.3" }
 divan                              = { default-features = false, version = "0.1" }
 ed25519                            = { default-features = false, version = "2.2.3" }
-ed25519-dalek                      = { default-features = false, version = "2" }
+ed25519-dalek                      = { default-features = false, version = "3.0" }
 educe                              = { default-features = false, version = "0.7.6" }
 either                             = { default-features = false, version = "1.15.0" }
 flate2                             = { default-features = false, version = "1.1.9" }
@@ -326,7 +326,7 @@ utoipa                = { default-features = false, version = "6.0" }
 utoipa-swagger-ui     = { default-features = false, version = "10.0" }
 uuid                  = { default-features = false, version = "1" }
 validator             = { default-features = false, version = "0.20.0" }
-x25519-dalek          = { default-features = false, version = "2" }
+x25519-dalek          = { default-features = false, version = "3.0" }
 zerocopy              = { default-features = false, version = "0.8.26" }
 zeroize               = { default-features = false, version = "1" }
 
