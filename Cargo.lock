@@ -5364,6 +5364,7 @@ dependencies = [
  "cucumber",
  "divan",
  "ed25519 2.2.3",
+ "ed25519-dalek",
  "educe 0.7.6",
  "futures",
  "futures-util",
