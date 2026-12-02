@@ -1,7 +1,7 @@
-use std::{collections::HashMap, num::NonZeroUsize, ops::RangeInclusive, pin::Pin};
+use std::{collections::HashMap, error::Error, num::NonZeroUsize, ops::RangeInclusive};
 
 use bytes::Bytes;
-use futures::Stream;
+use futures::stream::BoxStream;
 use lb_core::{header::HeaderId, mantle::TxHash};
 use lb_cryptarchia_engine::Slot;
 use tokio::sync::oneshot::Sender;
@@ -14,33 +14,27 @@ use crate::{
 
 pub fn handle_request(msg: StorageMsg, backend: &RocksBackend) -> Result<(), StorageServiceError> {
     match msg {
-        StorageMsg::Load { key, reply_channel } => {
-            return handle_load(backend, &key, reply_channel);
-        }
+        StorageMsg::Load { key, reply_channel } => handle_load(backend, &key, reply_channel),
         StorageMsg::LoadPrefix {
             prefix,
             start_key,
             end_key,
             limit,
             reply_channel,
-        } => {
-            return handle_load_prefix(
-                backend,
-                &prefix,
-                start_key.as_deref(),
-                end_key.as_deref(),
-                limit,
-                reply_channel,
-            );
-        }
-        StorageMsg::Store { key, value } => return handle_store(backend, key, value),
-        StorageMsg::Remove { key, reply_channel } => {
-            return handle_remove(backend, &key, reply_channel);
-        }
+        } => handle_load_prefix(
+            backend,
+            &prefix,
+            start_key.as_deref(),
+            end_key.as_deref(),
+            limit,
+            reply_channel,
+        ),
+        StorageMsg::Store { key, value } => handle_store(backend, key, value),
+        StorageMsg::Remove { key, reply_channel } => handle_remove(backend, &key, reply_channel),
         StorageMsg::Execute {
             transaction,
             reply_channel,
-        } => return handle_execute(backend, transaction, reply_channel),
+        } => handle_execute(backend, transaction, reply_channel),
 
         StorageMsg::GetBlock {
             header_id,
@@ -120,23 +114,36 @@ pub fn handle_request(msg: StorageMsg, backend: &RocksBackend) -> Result<(), Sto
             handle_remove_transactions(backend, &tx_hashes)
         }
     }
-    .map_err(|error| StorageServiceError::BackendError(error.into()))
+}
+
+/// Replies with the read outcome and reports backend failures to the
+/// request handler for logging and metrics.
+fn send_read_result<T>(
+    result: Result<T, impl Error + Send + Sync + 'static>,
+    response_tx: Sender<Result<T, String>>,
+    reply_error_message: impl FnOnce() -> String,
+) -> Result<(), StorageServiceError> {
+    match result {
+        Ok(value) => response_tx
+            .send(Ok(value))
+            .map_err(|_| StorageServiceError::ReplyError {
+                message: reply_error_message(),
+            }),
+        Err(error) => {
+            drop(response_tx.send(Err(error.to_string())));
+
+            Err(StorageServiceError::BackendError(error.into()))
+        }
+    }
 }
 
 /// Handle load message
 fn handle_load(
     backend: &RocksBackend,
     key: &Bytes,
-    reply_channel: Sender<Option<Bytes>>,
+    reply_channel: Sender<Result<Option<Bytes>, String>>,
 ) -> Result<(), StorageServiceError> {
-    let result: Option<Bytes> = backend
-        .load(key)
-        .map_err(|e| StorageServiceError::BackendError(e.into()))?;
-    reply_channel
-        .send(result)
-        .map_err(|_| StorageServiceError::ReplyError {
-            message: format!("Load {key:?}"),
-        })
+    send_read_result(backend.load(key), reply_channel, || format!("Load {key:?}"))
 }
 
 /// Handle load prefix message
@@ -146,16 +153,13 @@ fn handle_load_prefix(
     start_key: Option<&[u8]>,
     end_key: Option<&[u8]>,
     limit: Option<NonZeroUsize>,
-    reply_channel: Sender<Vec<Bytes>>,
+    reply_channel: Sender<Result<Vec<Bytes>, String>>,
 ) -> Result<(), StorageServiceError> {
-    let result: Vec<Bytes> = backend
-        .load_prefix(prefix, start_key, end_key, limit)
-        .map_err(|e| StorageServiceError::BackendError(e.into()))?;
-    reply_channel
-        .send(result)
-        .map_err(|_| StorageServiceError::ReplyError {
-            message: format!("LoadPrefix {prefix:?}"),
-        })
+    send_read_result(
+        backend.load_prefix(prefix, start_key, end_key, limit),
+        reply_channel,
+        || format!("LoadPrefix {prefix:?}"),
+    )
 }
 
 /// Handle remove message
@@ -206,21 +210,11 @@ fn handle_execute(
 fn handle_get_block(
     backend: &RocksBackend,
     header_id: HeaderId,
-    response_tx: Sender<Option<Bytes>>,
+    response_tx: Sender<Result<Option<Bytes>, String>>,
 ) -> Result<(), StorageServiceError> {
-    let result = backend
-        .get_block(header_id)
-        .map_err(|e| StorageServiceError::BackendError(e.into()))?;
-
-    if response_tx.send(result).is_err() {
-        return Err(StorageServiceError::ReplyError {
-            message: format!(
-                "Failed to send reply for get block request by header_id: {header_id}"
-            ),
-        });
-    }
-
-    Ok(())
+    send_read_result(backend.get_block(header_id), response_tx, || {
+        format!("Failed to send reply for get block request by header_id: {header_id}")
+    })
 }
 
 fn send_chain_write_result(
@@ -241,41 +235,21 @@ fn send_chain_write_result(
 fn handle_get_block_parent(
     backend: &RocksBackend,
     header_id: HeaderId,
-    response_tx: Sender<Option<HeaderId>>,
+    response_tx: Sender<Result<Option<HeaderId>, String>>,
 ) -> Result<(), StorageServiceError> {
-    let result = backend
-        .get_block_parent(header_id)
-        .map_err(|e| StorageServiceError::BackendError(e.into()))?;
-
-    if response_tx.send(result).is_err() {
-        return Err(StorageServiceError::ReplyError {
-            message: format!(
-                "Failed to send reply for get block parent request by header_id: {header_id}"
-            ),
-        });
-    }
-
-    Ok(())
+    send_read_result(backend.get_block_parent(header_id), response_tx, || {
+        format!("Failed to send reply for get block parent request by header_id: {header_id}")
+    })
 }
 
 fn handle_get_block_events(
     backend: &RocksBackend,
     header_id: HeaderId,
-    response_tx: Sender<Option<Bytes>>,
+    response_tx: Sender<Result<Option<Bytes>, String>>,
 ) -> Result<(), StorageServiceError> {
-    let result = backend
-        .get_block_events(header_id)
-        .map_err(|e| StorageServiceError::BackendError(e.into()))?;
-
-    if response_tx.send(result).is_err() {
-        return Err(StorageServiceError::ReplyError {
-            message: format!(
-                "Failed to send reply for get block events request by header_id: {header_id}"
-            ),
-        });
-    }
-
-    Ok(())
+    send_read_result(backend.get_block_events(header_id), response_tx, || {
+        format!("Failed to send reply for get block events request by header_id: {header_id}")
+    })
 }
 
 fn handle_remove_block(
@@ -298,58 +272,37 @@ fn handle_remove_block(
 fn handle_get_immutable_block_id(
     backend: &RocksBackend,
     slot: Slot,
-    response_tx: Sender<Option<HeaderId>>,
+    response_tx: Sender<Result<Option<HeaderId>, String>>,
 ) -> Result<(), StorageServiceError> {
-    let result = backend
-        .get_immutable_block_id(slot)
-        .map_err(|e| StorageServiceError::BackendError(e.into()))?;
-
-    if response_tx.send(result).is_err() {
-        return Err(StorageServiceError::ReplyError {
-            message: format!(
-                "Failed to send reply for get_immutable_block_id request for slot:{slot:?}"
-            ),
-        });
-    }
-
-    Ok(())
+    send_read_result(backend.get_immutable_block_id(slot), response_tx, || {
+        format!("Failed to send reply for get_immutable_block_id request for slot:{slot:?}")
+    })
 }
 
 fn handle_scan_immutable_block_ids(
     backend: &RocksBackend,
     slot_range: RangeInclusive<Slot>,
     limit: NonZeroUsize,
-    response_tx: Sender<Vec<HeaderId>>,
+    response_tx: Sender<Result<Vec<HeaderId>, String>>,
 ) -> Result<(), StorageServiceError> {
-    let result = backend
-        .scan_immutable_block_ids(slot_range, limit)
-        .map_err(|e| StorageServiceError::BackendError(e.into()))?;
-
-    if response_tx.send(result).is_err() {
-        return Err(StorageServiceError::ReplyError {
-            message: "Failed to send reply for scan_immutable_block_ids request".into(),
-        });
-    }
-
-    Ok(())
+    send_read_result(
+        backend.scan_immutable_block_ids(slot_range, limit),
+        response_tx,
+        || "Failed to send reply for scan_immutable_block_ids request".into(),
+    )
 }
+
 fn handle_scan_immutable_block_ids_reverse(
     backend: &RocksBackend,
     slot_range: RangeInclusive<Slot>,
     limit: NonZeroUsize,
-    response_tx: Sender<Vec<HeaderId>>,
+    response_tx: Sender<Result<Vec<HeaderId>, String>>,
 ) -> Result<(), StorageServiceError> {
-    let result = backend
-        .scan_immutable_block_ids_reverse(slot_range, limit)
-        .map_err(|e| StorageServiceError::BackendError(e.into()))?;
-
-    if response_tx.send(result).is_err() {
-        return Err(StorageServiceError::ReplyError {
-            message: "Failed to send reply for scan_immutable_block_ids_reverse request".into(),
-        });
-    }
-
-    Ok(())
+    send_read_result(
+        backend.scan_immutable_block_ids_reverse(slot_range, limit),
+        response_tx,
+        || "Failed to send reply for scan_immutable_block_ids_reverse request".into(),
+    )
 }
 
 fn handle_store_transactions(
@@ -365,7 +318,7 @@ fn handle_store_transactions(
 fn handle_get_transactions(
     backend: &RocksBackend,
     tx_hashes: Vec<TxHash>,
-    response_tx: Sender<Pin<Box<dyn Stream<Item = Bytes> + Send>>>,
+    response_tx: Sender<BoxStream<'static, Result<Bytes, String>>>,
 ) -> Result<(), StorageServiceError> {
     let result = backend.get_transactions(tx_hashes);
 
