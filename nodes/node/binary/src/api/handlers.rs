@@ -76,7 +76,7 @@ use overwatch::{
 use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
 use tokio_stream::StreamExt as _;
-use tracing::debug;
+use tracing::{debug, warn};
 use utoipa::ToSchema;
 
 use crate::{
@@ -237,7 +237,10 @@ where
         immutable_only,
         chain_info,
     )
-    .await?;
+    .await
+    .inspect_err(|error| {
+        warn!(target: TARGET, ?slot_from, ?slot_to, %error, "Failed to read blocks stream chunk");
+    })?;
 
     Ok(chunk
         .into_iter()
@@ -1999,7 +2002,7 @@ where
         request.immutable_only,
     );
 
-    Ok(responses::ndjson::from_stream_result(stream))
+    Ok(responses::ndjson::from_fallible_stream(stream))
 }
 
 #[utoipa::path(
